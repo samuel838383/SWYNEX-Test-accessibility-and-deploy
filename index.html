@@ -3,12 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>SWYNEX Retail Storefront (Simulated) — Mock Product API</title>
+    <title>SWYNEX Retail Storefront (Simulated) — Test-Only Demo</title>
     <link rel="stylesheet" href="./src/styles.css" />
   </head>
   <body>
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+    <div id="a11y-live-region" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+
     <div class="announcement-bar">
-      Simulated Retail Storefront &bull; Mock Product API (Synthetic Practice Data Only)
+      Test-Only Simulated Storefront Demo &bull; Synthetic Practice Data Only (No Real Customer or Payment Data)
     </div>
 
     <header class="site-header">
@@ -40,7 +43,7 @@
       </div>
     </header>
 
-    <main class="container main-content">
+    <main id="main-content" class="container main-content" tabindex="-1">
       <!-- Data Dictionary Reference (matches inputs/data-dictionary.csv) -->
       <section id="dictionary-panel" class="panel dictionary-panel" hidden>
         <h2>Documented Input Schema &amp; API Constraints</h2>
@@ -261,7 +264,7 @@
 
     <footer class="site-footer">
       <div class="container">
-        SWYNEX Frontend Developer Internship &bull; Task 03: Integrate Mock Product API &bull;
+        SWYNEX Frontend Developer Internship &bull; Task 04: Accessibility &amp; Test-Only Demo &bull;
         Synthetic Practice Dataset Only
       </div>
     </footer>

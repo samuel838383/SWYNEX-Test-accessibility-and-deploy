@@ -99,7 +99,13 @@ const els = {
   cartLineCount: document.getElementById('cart-line-count'),
   cartTotalQty: document.getElementById('cart-total-qty'),
   cartSubtotal: document.getElementById('cart-subtotal'),
+  liveRegion: document.getElementById('a11y-live-region'),
 };
+
+function announce(message) {
+  if (!els.liveRegion) return;
+  els.liveRegion.textContent = message;
+}
 
 function escapeHtml(text) {
   return String(text)
@@ -349,15 +355,19 @@ function renderCatalogCards(visibleRecords) {
       const inCartQty = inCart ? inCart.quantity : 0;
 
       let buttonLabel = 'Add to Cart';
+      let buttonAria = `Add ${item.name} (${item.product_id}, Record ${item.recordIndex}) to cart`;
       let buttonDisabled = false;
       if (item.stock === 0) {
         buttonLabel = 'Out of Stock';
+        buttonAria = `${item.name} (${item.product_id}, Record ${item.recordIndex}) is out of stock`;
         buttonDisabled = true;
       } else if (inCartQty >= item.stock) {
         buttonLabel = `Max Stock in Cart (${inCartQty}/${item.stock})`;
+        buttonAria = `Maximum stock reached for ${item.name} (${item.product_id}, Record ${item.recordIndex})`;
         buttonDisabled = true;
       } else if (inCartQty > 0) {
         buttonLabel = `Add +1 (${inCartQty} in cart)`;
+        buttonAria = `Add one more ${item.name} (${item.product_id}, Record ${item.recordIndex}) to cart, currently ${inCartQty}`;
       }
 
       return `
@@ -387,7 +397,8 @@ function renderCatalogCards(visibleRecords) {
                 type="button"
                 class="btn-primary btn-add-cart"
                 data-record-index="${item.recordIndex}"
-                ${buttonDisabled ? 'disabled' : ''}
+                aria-label="${escapeHtml(buttonAria)}"
+                ${buttonDisabled ? 'aria-disabled="true"' : ''}
               >
                 ${escapeHtml(buttonLabel)}
               </button>
@@ -494,7 +505,73 @@ function renderCartPanel() {
     .join('');
 }
 
+function captureFocusTarget() {
+  const active = document.activeElement;
+  if (!active || !(active instanceof HTMLElement)) return null;
+
+  if (active.classList.contains('btn-add-cart') && active.dataset.recordIndex) {
+    return { type: 'add-cart', recordIndex: active.dataset.recordIndex };
+  }
+  if (active.classList.contains('qty-btn') && active.dataset.recordIndex && active.dataset.action) {
+    return {
+      type: 'cart-action',
+      action: active.dataset.action,
+      recordIndex: active.dataset.recordIndex,
+    };
+  }
+  if (active.classList.contains('qty-input') && active.dataset.recordIndex) {
+    return { type: 'qty-input', recordIndex: active.dataset.recordIndex };
+  }
+  if (active.classList.contains('btn-remove') && active.dataset.recordIndex) {
+    return { type: 'cart-remove', recordIndex: active.dataset.recordIndex };
+  }
+  return null;
+}
+
+function restoreFocusTarget(target) {
+  if (!target) return;
+
+  if (target.type === 'add-cart') {
+    const el = els.catalogGrid.querySelector(
+      `.btn-add-cart[data-record-index="${target.recordIndex}"]`,
+    );
+    if (el) el.focus({ preventScroll: true });
+    return;
+  }
+
+  if (target.type === 'cart-action') {
+    const el = els.cartItems.querySelector(
+      `[data-action="${target.action}"][data-record-index="${target.recordIndex}"]`,
+    );
+    if (el && !el.disabled) {
+      el.focus({ preventScroll: true });
+    } else {
+      const fallback = els.cartItems.querySelector(
+        `.qty-input[data-record-index="${target.recordIndex}"]`,
+      );
+      if (fallback) fallback.focus({ preventScroll: true });
+    }
+    return;
+  }
+
+  if (target.type === 'qty-input') {
+    const el = els.cartItems.querySelector(`.qty-input[data-record-index="${target.recordIndex}"]`);
+    if (el) el.focus({ preventScroll: true });
+    return;
+  }
+
+  if (target.type === 'cart-remove') {
+    const nextRemove = els.cartItems.querySelector('.btn-remove');
+    if (nextRemove) {
+      nextRemove.focus({ preventScroll: true });
+    } else {
+      document.getElementById('main-content')?.focus({ preventScroll: true });
+    }
+  }
+}
+
 function render() {
+  const focusTarget = captureFocusTarget();
   const { parsedResult, filters } = state;
   const summary = computeSummary(parsedResult.records, parsedResult.errors);
   const visibleRecords =
@@ -522,12 +599,19 @@ function render() {
   renderValidationPanel();
   renderCatalogCards(visibleRecords);
   renderCartPanel();
+  restoreFocusTarget(focusTarget);
 }
 
-function handleCartResult(result) {
+function handleCartResult(result, successNote = '') {
   state.cart = result.state;
   state.cartError = result.ok ? null : result.error;
   render();
+  if (result.ok && successNote) {
+    const totals = calculateCartTotals(state.cart);
+    announce(`${successNote} Cart subtotal is ${totals.subtotal} practice units.`);
+  } else if (!result.ok && result.error) {
+    announce(`Cart constraint: ${result.error.message}`);
+  }
 }
 
 function applyLocalFileResult(rawText, format, label) {
@@ -706,16 +790,27 @@ function bindEvents() {
     els.dictionaryToggle.setAttribute('aria-expanded', String(isHidden));
   });
 
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !els.dictionaryPanel.hidden) {
+      els.dictionaryPanel.hidden = true;
+      els.dictionaryToggle.setAttribute('aria-expanded', 'false');
+      els.dictionaryToggle.focus();
+    }
+  });
+
   els.catalogGrid.addEventListener('click', (e) => {
     const btn = e.target.closest('.btn-add-cart');
     if (!btn) return;
     const recordIndex = Number(btn.dataset.recordIndex);
     const product = state.parsedResult.records.find((r) => r.recordIndex === recordIndex);
-    handleCartResult(addToCart(state.cart, product, 1));
+    handleCartResult(
+      addToCart(state.cart, product, 1),
+      product ? `Added ${product.product_id} Record ${product.recordIndex} to cart.` : '',
+    );
   });
 
   els.clearCartBtn.addEventListener('click', () => {
-    handleCartResult(clearCart());
+    handleCartResult(clearCart(), 'Cleared cart.');
   });
 
   els.cartAlert.addEventListener('click', (e) => {
@@ -734,11 +829,20 @@ function bindEvents() {
     if (!existing) return;
 
     if (action === 'remove') {
-      handleCartResult(removeFromCart(state.cart, recordIndex));
+      handleCartResult(
+        removeFromCart(state.cart, recordIndex),
+        `Removed ${existing.product_id} Record ${recordIndex} from cart.`,
+      );
     } else if (action === 'inc') {
-      handleCartResult(updateCartQuantity(state.cart, recordIndex, existing.quantity + 1));
+      handleCartResult(
+        updateCartQuantity(state.cart, recordIndex, existing.quantity + 1),
+        `Updated ${existing.product_id} Record ${recordIndex} quantity to ${existing.quantity + 1}.`,
+      );
     } else if (action === 'dec') {
-      handleCartResult(updateCartQuantity(state.cart, recordIndex, existing.quantity - 1));
+      handleCartResult(
+        updateCartQuantity(state.cart, recordIndex, existing.quantity - 1),
+        `Updated ${existing.product_id} Record ${recordIndex} quantity to ${existing.quantity - 1}.`,
+      );
     }
   });
 
@@ -748,7 +852,10 @@ function bindEvents() {
     const recordIndex = Number(input.dataset.recordIndex);
     const rawVal = input.value.trim();
     const parsedQty = rawVal === '' ? NaN : Number(rawVal);
-    handleCartResult(updateCartQuantity(state.cart, recordIndex, parsedQty));
+    handleCartResult(
+      updateCartQuantity(state.cart, recordIndex, parsedQty),
+      `Updated Record ${recordIndex} quantity to ${parsedQty}.`,
+    );
   });
 }
 

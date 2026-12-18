@@ -1,7 +1,7 @@
-# Assumptions, Constraints & Decisions (Task 01 + Task 02 + Task 03)
+# Assumptions, Constraints & Decisions (Task 01 – Task 04)
 
-**Project:** Retail Storefront (Simulated) — Catalog, Cart & Mock Product API  
-**Data Classification:** Synthetic / Fictional Practice Data Only  
+**Project:** Retail Storefront (Simulated) — Catalog, Cart, Mock API & Accessibility/Deploy  
+**Data Classification:** Synthetic / Fictional Practice Data Only (Test-Only Demo)  
 **Supplied Inputs:** `inputs/practice-data.csv`, `inputs/mock-input.json`, `inputs/data-dictionary.csv`, `inputs/validation-template.csv`
 
 ---
@@ -16,39 +16,38 @@
 | `price` | Finite number | Price in fictional practice units | Required, finite number `>= 0` |
 | `stock` | Non-negative integer | Available inventory units | Required, integer `>= 0` |
 
-### Key Input Findings Preserved
-1. **Repeating `product_id` values:** `PRODUCT-001` through `PRODUCT-008` each appear 3 times across different categories and prices in both `practice-data.csv` and `mock-input.json`. Records are keyed internally by 1-based `recordIndex` (`Record #1`–`#24`) in both the catalog grid and shopping cart.
-2. **Zero stock is valid in catalog:** `PRODUCT-005` (`Record #5`, `Office`, `price: 151`, `stock: 0`) renders as `"Out of stock (0 units)"` and cannot be added to the cart.
-3. **No silent replacement of missing/invalid values:** Invalid rows are excluded from catalog cards and cart operations and surfaced in the Validation Diagnostics table.
+- Repeating `product_id` values (`PRODUCT-001`–`PRODUCT-008`) are keyed by 1-based `recordIndex` so variants do not collide.
+- `stock === 0` (`PRODUCT-005`) is valid in the catalog as `"Out of stock (0 units)"` and blocked from cart addition (`OUT_OF_STOCK`).
+- Invalid/missing values are never silently replaced.
 
 ---
 
-## 2. Task 02 Cart Decisions & Constraints (Preserved)
+## 2. Task 02 & Task 03 Decisions (Preserved)
 
-- Cart line items are keyed by `recordIndex` (not `product_id` alone).
-- `stock === 0` items are blocked (`OUT_OF_STOCK`).
-- Quantities are bounded by `1 <= qty <= stock`; exceeding stock returns `EXCEEDS_STOCK` without clamping or silent modification; negative/non-integer quantities return `INVALID_QUANTITY`.
-- Calculated subtotals (`lineTotal = price * quantity`, `subtotal = sum(lineTotal)`) are displayed in `practice units`.
+- **Cart:** Keyed by `recordIndex`, enforcing `1 <= qty <= stock`, rejecting negative/fractional/over-stock inputs (`EXCEEDS_STOCK`, `INVALID_QUANTITY`), and calculating subtotals in `practice units`.
+- **Mock Product API (`src/api.js`):** Fetches `inputs/mock-input.json` asynchronously with `AbortController` cancellation, simulated latency (`0ms` / `350ms` / `1500ms`), and explicit `loading`, `empty`, `error` (HTTP 503, malformed JSON, network/CORS), and constraint-violation UI states.
 
 ---
 
-## 3. Task 03 Mock Product API Integration Decisions
+## 3. Task 04 Accessibility & Test-Only Deployment Decisions
 
-1. **Primary Data Source (`inputs/mock-input.json`):**
-   - On page load, the storefront fetches the JSON equivalent `inputs/mock-input.json` via `fetchMockProducts()` (`src/api.js`) instead of synchronously embedding arrays, demonstrating async API loading while preserving CSV fallback support (`inputs/practice-data.csv`) and local file upload.
-2. **Mock Fetch Lifecycle States (`loading`, `ok`, `partial`, `empty`, `error`):**
-   - **`loading`:** Simulated async network latency (`350ms` default, selectable `0ms` or `1500ms`) triggers a live loading banner, animated skeleton cards in the catalog grid, and an `API: LOADING` status pill while the request is in flight.
-   - **`empty`:** Fetching `inputs/synthetic-empty.json` (`[]`) transitions the UI to an explicit empty-response state (`0` cards, `EMPTY_RECORDS` diagnostic notice) without fabricating fallback records.
-   - **`error`:** Simulated HTTP `503 Service Unavailable`, malformed JSON payload, or network/CORS failure renders a clear API error card with HTTP/error code, diagnostic message, and a **Retry Fetch** button—clearing stale catalog cards and cart state.
-   - **`partial` / constraint violation:** Fetching `inputs/synthetic-constraint-violation.json` renders valid records while flagging every invalid row in the Validation Diagnostics table without silent defaults.
-3. **Concurrency / Race-Condition Protection:**
-   - Each new API request creates an `AbortController` and aborts any earlier in-flight request so rapid endpoint switching cannot overwrite newer results with stale responses.
+1. **Keyboard Navigation & Focus Management:**
+   - Added a **Skip to main content** link (`.skip-link`) visible on `:focus-visible` targeting `#main-content`.
+   - Enforced high-contrast `:focus-visible` outlines (`3px solid #1d4ed8`, `2px` offset) across all interactive controls, including buttons, links, stepper controls, and the hidden file input wrapper (`.file-label:focus-within`).
+   - Added `Escape` key handling to close the **Data Dictionary** panel and return focus to `#dictionary-toggle`.
+   - Added descriptive `aria-label` attributes per product card button (e.g., `Add Sample C (PRODUCT-001, Record 1) to cart`) and a polite `aria-live="polite"` status announcer (`#a11y-live-region`) for cart and filter updates.
+2. **Reduced Motion & Contrast:**
+   - Added `@media (prefers-reduced-motion: reduce)` to disable CSS transitions, spinner rotation, and skeleton shimmer animations for motion-sensitive users.
+3. **Mobile Width Support (`320px` and `390px`):**
+   - Verified fluid 1-column layout at narrow mobile widths (`320x568` and `390x844`) with wrapping header pills, stacked cart controls, horizontally scrollable diagnostic tables, and zero page-level horizontal overflow (`scrollWidth <= innerWidth`).
+4. **Test-Only Static Deployment (GitHub Pages):**
+   - Added `.github/workflows/deploy-pages.yml` so pushing to `main` runs all automated validation suites (`catalog`, `cart`, `api`, `a11y`) as a CI gate before publishing the static test-only demo to GitHub Pages.
+   - Kept the announcement banner and footer explicitly labeled **Simulated / Test-Only Demo — Synthetic Practice Data Only** so no user can mistake it for a real e-commerce checkout.
 
 ---
 
 ## 4. Limitations
 
-1. **Static File / Simulated API Only:** Endpoints are backed by local static JSON/CSV fixtures and simulated HTTP/malformed-response handlers rather than a live backend server or database.
-2. **Browser `file://` CORS Restriction:** Browsers block `fetch()` of local `.json`/`.csv` files over `file://`; reviewers should run `python -m http.server 8080` (or use **Load Local File**) and simulated error/malformed endpoints also work without network files.
-3. **In-Memory Cart & Session State:** Reloading or switching API endpoints resets the cart so stale items from previous payloads cannot persist.
-4. **Synthetic Practice Data Only:** Prices have no real currency symbol in `data-dictionary.csv`, so totals remain labeled in `practice units`.
+1. **Test-Only Static Hosting:** Deployed demo serves static JSON/CSV fixtures over GitHub Pages with no backend server, authentication, or real payment processing.
+2. **Automated Accessibility Scope:** `tests/a11y.test.mjs` and browser keyboard/viewport checks verify landmark structure, form labels, `:focus-visible` styles, tab order, live announcements, and overflow; manual assistive-technology testing with NVDA/JAWS/VoiceOver is recommended prior to any production release.
+3. **In-Memory Session State:** Cart contents and selected endpoint reset on page reload.

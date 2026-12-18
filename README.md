@@ -1,103 +1,73 @@
-# SWYNEX Retail Storefront (Simulated) — Task 03: Integrate Mock Product API
+# SWYNEX Retail Storefront (Simulated) — Task 04: Accessibility & Test-Only Deploy
 
-Simulated retail storefront built on the Task 01 responsive catalog and Task 02 shopping cart baseline, integrating an asynchronous mock product API (`src/api.js`) that fetches `inputs/mock-input.json` and handles `loading`, `empty`, `error`, and constraint-violation states.
+Simulated retail storefront combining the Task 01 responsive catalog, Task 02 shopping cart interactions, and Task 03 mock product API (`inputs/mock-input.json`), verified for keyboard navigation and narrow mobile widths (`320px` and `390px`), and configured for test-only static deployment via GitHub Pages.
 
-All product records in this repository are synthetic practice data. There are no real customer accounts, credentials, API keys, or payment integrations.
+All product records in this repository are synthetic practice data. This is a test-only demo with no real customer records, credentials, API keys, or payment integrations.
 
 ## Tools Used
 
-- HTML5, CSS3 (CSS Grid, Flexbox, animated skeleton placeholders, status badges)
+- HTML5, CSS3 (skip link, `:focus-visible` outlines, `prefers-reduced-motion`, CSS Grid/Flexbox)
 - Modular ES6+ JavaScript (`src/api.js`, `src/catalog.js`, `src/cart.js`, `src/app.js`)
-- Node.js (`node:test` and `node:assert/strict`) for automated API, cart, and catalog validation with zero external dependencies
+- Node.js (`node:test` and `node:assert/strict`) for catalog, cart, API, and accessibility checks
+- GitHub Actions + GitHub Pages (`.github/workflows/deploy-pages.yml`) for test-gated static deployment
 
-## Original-to-Output Workflow
+## Accessibility & Mobile Improvements
 
-1. **Supplied Inputs & Synthetic JSON Fixtures (`inputs/`)**:
-   - `inputs/mock-input.json` (supplied 24-record JSON equivalent of `practice-data.csv`)
-   - `inputs/practice-data.csv` and `inputs/data-dictionary.csv` (original CSV input and field definitions)
-   - `inputs/validation-template.csv` (original test template)
-   - `inputs/synthetic-empty.json` (`[]`) and `inputs/synthetic-constraint-violation.json` (labeled synthetic JSON fixtures for `T02` and `T03`)
-2. **Mock Product API Client (`src/api.js`)**:
-   - `fetchMockProducts()` performs async `fetch()` against the JSON endpoint with configurable simulated latency (`0ms`, `350ms`, `1500ms`) and `AbortController` request cancellation.
-   - Supports normal `200 OK` JSON payloads, empty `[]` payloads, constraint-violation payloads, simulated `HTTP 503 Service Unavailable`, malformed JSON payloads, and network/CORS error handling.
-3. **Validation & Cart Modules (`src/catalog.js`, `src/cart.js`)**:
-   - Validates every record (`product_id`, `name`, `category`, `price`, `stock`) without silently replacing missing or invalid values.
-   - Preserves repeating `product_id` entries (`PRODUCT-001`–`PRODUCT-008`) by `recordIndex` and enforces `1 <= qty <= stock` cart limits with live subtotal calculation in `practice units`.
-4. **API-Integrated UI (`index.html`, `src/styles.css`, `src/app.js`)**:
-   - **Loading state:** Shows `API: LOADING...` badge, spinner banner, and 6 animated skeleton cards in the grid while waiting on the response.
-   - **Empty state:** Shows `API: 200 EMPTY`, `EMPTY_RECORDS` notice, and a button to reload the default endpoint without fabricating items.
-   - **Error state:** Shows `API: ERROR (HTTP 503)` / parse error card with diagnostic details and a **Retry API Fetch** button.
+1. **Keyboard Navigation (`index.html`, `src/styles.css`, `src/app.js`)**:
+   - Added a **Skip to main content** link (`.skip-link`) visible on `:focus-visible` targeting `#main-content`.
+   - Added `3px solid #1d4ed8` `:focus-visible` outlines across all links, buttons, inputs, selects, and `.file-label:focus-within`.
+   - Added `Escape` key support to close the Data Dictionary panel and return focus to `#dictionary-toggle`.
+   - Used `aria-disabled="true"` and focus restoration across DOM re-renders so pressing `Enter` on an **Add to Cart** button retains keyboard focus on that control when stock reaches `1/1` instead of dropping focus to `document.body`.
+   - Added descriptive `aria-label` attributes per card button and a polite `aria-live="polite"` status region (`#a11y-live-region`) announcing cart updates.
+2. **Reduced Motion**:
+   - Added `@media (prefers-reduced-motion: reduce)` to disable animations and transitions.
+3. **Narrow Mobile Widths (`320px` & `390px`)**:
+   - Verified 1-column stacking, wrapping header pills/buttons, and zero horizontal overflow (`scrollWidth <= innerWidth`) at `320x568` and `390x844`.
 
-## Project Structure
+## Original-to-Output Workflow & Project Structure
 
-```text
-SWYNEX/
-├── index.html
-├── src/
-│   ├── api.js
-│   ├── app.js
-│   ├── cart.js
-│   ├── catalog.js
-│   └── styles.css
-├── inputs/
-│   ├── data-dictionary.csv
-│   ├── mock-input.json
-│   ├── practice-data.csv
-│   ├── synthetic-constraint-violation.csv
-│   ├── synthetic-constraint-violation.json
-│   ├── synthetic-empty.csv
-│   └── synthetic-empty.json
-├── docs/
-│   └── assumptions-and-decisions.md
-├── tests/
-│   ├── api.test.mjs
-│   ├── cart.test.mjs
-│   └── catalog.test.mjs
-├── validation/
-│   ├── screenshots/
-│   │   ├── t01-catalog-grid.png
-│   │   ├── t03-constraint-violation.png
-│   │   ├── task02-cart-constraint.png
-│   │   ├── task02-cart-demo.png
-│   │   ├── task03-api-error.png
-│   │   └── task03-api-loaded.png
-│   ├── test-run-log.txt
-│   └── validation-results.csv
-└── README.md
-```
+- `inputs/` — Unmodified supplied files (`practice-data.csv`, `mock-input.json`, `data-dictionary.csv`, `validation-template.csv`) plus labeled synthetic fixtures (`synthetic-empty.*`, `synthetic-constraint-violation.*`).
+- `src/` — `api.js` (mock JSON fetch), `catalog.js` (CSV/JSON parser & validator), `cart.js` (cart limits & subtotal), `app.js` (UI controller & focus/live-region manager), `styles.css`.
+- `tests/` — `catalog.test.mjs`, `cart.test.mjs`, `api.test.mjs`, `a11y.test.mjs` (`18` tests total).
+- `.github/workflows/deploy-pages.yml` — Runs all 4 test suites first, then deploys the static test-only demo to GitHub Pages.
+- `docs/assumptions-and-decisions.md` — Recorded assumptions, design choices, and limitations.
+- `validation/` — `validation-results.csv`, `test-run-log.txt`, and `screenshots/`.
 
-## How to Run Locally
+## How to Run Locally & Deploy Test-Only Demo
 
-Start a local static server from the project root so the browser can fetch `inputs/mock-input.json`:
+### Local Preview & Tests
 
 ```bash
 python -m http.server 8080
 ```
 
-Then open `http://localhost:8080`. Use the **Mock Product API Endpoint** and **Simulated Latency** dropdowns (or **Refetch API**) to observe loading skeletons, normal JSON load, empty responses, constraint violations, and HTTP 503 / malformed JSON errors. Opening `index.html` over `file://` triggers a browser CORS notice (`BROWSER_CORS_BLOCK`) with a working **Load Local File** fallback.
-
-### Run Automated Tests
+Open `http://localhost:8080` to test keyboard navigation (`Tab`, `Enter`, `Escape`) and responsive/mobile widths. Run all automated checks with:
 
 ```bash
-node --test tests/catalog.test.mjs tests/cart.test.mjs tests/api.test.mjs
+node --test tests/catalog.test.mjs tests/cart.test.mjs tests/api.test.mjs tests/a11y.test.mjs
 ```
+
+### Deploy Test-Only Demo (GitHub Pages)
+
+1. Push the repository to GitHub (`main` branch).
+2. In GitHub **Settings → Pages**, set **Source** to **GitHub Actions**.
+3. The workflow in `.github/workflows/deploy-pages.yml` automatically runs `node --test` and deploys the static test-only demo to `https://<username>.github.io/<repo-name>/`.
 
 ## Assumptions & Limitations
 
-Detailed decisions are documented in [`docs/assumptions-and-decisions.md`](docs/assumptions-and-decisions.md):
+See [`docs/assumptions-and-decisions.md`](docs/assumptions-and-decisions.md):
 
-- **Simulated backend:** Endpoints read local JSON/CSV fixtures and simulated error responses rather than a live database server.
-- **No silent defaults:** Invalid API rows are rejected and shown in the diagnostics table rather than filled with placeholder values.
-- **In-memory session:** Cart state resets on page reload or endpoint switch.
+- **Test-only demo:** Serves static synthetic fixtures with no backend database or checkout submission.
+- **Automated + browser verification scope:** Automated structural checks plus live browser keyboard (`Tab`/`Enter`/`Escape`) and mobile (`320px`/`390px`) tests ran cleanly; manual testing with screen readers (NVDA/VoiceOver) is recommended before any production launch.
 
-## Validation Results
+## Validation Summary
 
-All 14 automated tests pass across the API, cart, and catalog suites (`node --test tests/catalog.test.mjs tests/cart.test.mjs tests/api.test.mjs`), and browser checks verified live loading, empty, constraint-violation, and HTTP 503 error states.
+All 18 automated tests pass across 4 suites (`node --test`), and live browser verification confirmed keyboard navigation, focus retention, and `320px`/`390px` mobile widths with zero horizontal overflow.
 
 | Test ID | Case | Expected | Observed | Status | Evidence |
 | --- | --- | --- | --- | --- | --- |
-| `T01` | Normal mock JSON fetch & loading state | Skeletons while loading, then 24 valid cards | Showed `API: LOADING...` + 6 skeletons, then `API: 200 OK` (24 cards, 0 issues) | PASS | [test-run-log.txt](validation/test-run-log.txt), [task03-api-loaded.png](validation/screenshots/task03-api-loaded.png) |
-| `T02` | Empty JSON API payload (`[]`) | `0` cards, explicit empty-response state | Showed `API: 200 EMPTY`, `EMPTY_RECORDS`, 0 cards | PASS | [test-run-log.txt](validation/test-run-log.txt) |
-| `T03` | Constraint violations & API errors | Flag invalid rows; show retryable error state on 503/parse fail | `violation-json` flagged 4 issues; `http-error` showed `HTTP_503` + `Retry API Fetch` | PASS | [test-run-log.txt](validation/test-run-log.txt), [task03-api-error.png](validation/screenshots/task03-api-error.png) |
+| `T01` | Keyboard nav, mobile widths & demo | Skip link, Escape close, focus retention, 0 overflow at 320px/390px | All keyboard flows passed; focus stayed on Record #1 (`aria-disabled`); 0 overflow at `320x568` & `390x844` | PASS | [test-run-log.txt](validation/test-run-log.txt), [task04-keyboard-focus.png](validation/screenshots/task04-keyboard-focus.png), [task04-mobile-320.png](validation/screenshots/task04-mobile-320.png) |
+| `T02` | Empty / missing input | 0 products, `EMPTY_RECORDS` notice, 0 cart subtotal | Verified `empty-json` (`API: 200 EMPTY`) and empty cart handling | PASS | [test-run-log.txt](validation/test-run-log.txt) |
+| `T03` | Constraint violation & API errors | Reject invalid rows/qty without silent defaults; retryable 503 error | `violation-json` flagged 4 rows; `EXCEEDS_STOCK` and `HTTP_503` verified | PASS | [test-run-log.txt](validation/test-run-log.txt), [task03-api-error.png](validation/screenshots/task03-api-error.png) |
 
-Full validation log: [`validation/validation-results.csv`](validation/validation-results.csv)
+Full validation table: [`validation/validation-results.csv`](validation/validation-results.csv)
