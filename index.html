@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>SWYNEX Retail Storefront (Simulated) — Responsive Catalog</title>
+    <title>SWYNEX Retail Storefront (Simulated) — Catalog &amp; Cart</title>
     <link rel="stylesheet" href="./src/styles.css" />
   </head>
   <body>
@@ -16,11 +16,14 @@
         <div class="brand-block">
           <h1>SWYNEX Simulated Storefront</h1>
           <p class="brand-subtitle">
-            Responsive Product Catalog rendered from supplied practice records
+            Responsive Product Catalog &amp; Interactive Cart rendered from supplied practice records
           </p>
         </div>
         <div class="header-actions">
           <span id="active-source-pill" class="source-pill">Loading dataset...</span>
+          <a href="#cart-panel" id="header-cart-link" class="cart-pill-link">
+            Cart: <span id="header-cart-count">0</span> (<span id="header-cart-subtotal">0</span> units)
+          </a>
           <button
             type="button"
             id="dictionary-toggle"
@@ -37,7 +40,7 @@
     <main class="container main-content">
       <!-- Data Dictionary Reference (matches inputs/data-dictionary.csv) -->
       <section id="dictionary-panel" class="panel dictionary-panel" hidden>
-        <h2>Documented Input Schema &amp; Constraints</h2>
+        <h2>Documented Input Schema &amp; Cart Constraints</h2>
         <p>
           Preserves exact field names from <code>inputs/data-dictionary.csv</code>. Missing or invalid
           values are flagged below and never silently replaced.
@@ -49,7 +52,7 @@
                 <th>Field</th>
                 <th>Example</th>
                 <th>Meaning / Unit</th>
-                <th>Validation Constraint</th>
+                <th>Catalog &amp; Cart Constraint</th>
               </tr>
             </thead>
             <tbody>
@@ -57,7 +60,7 @@
                 <td><code>product_id</code></td>
                 <td><code>PRODUCT-001</code></td>
                 <td>Synthetic identifier; preserved verbatim as text</td>
-                <td>Required, non-empty string (duplicates kept per row)</td>
+                <td>Required; cart items keyed by row to preserve repeating IDs</td>
               </tr>
               <tr>
                 <td><code>name</code></td>
@@ -75,13 +78,13 @@
                 <td><code>price</code></td>
                 <td><code>94</code></td>
                 <td>Price; fictional practice value (practice units)</td>
-                <td>Required, finite number &ge; 0</td>
+                <td>Required, finite number &ge; 0; used for line &amp; cart subtotals</td>
               </tr>
               <tr>
                 <td><code>stock</code></td>
                 <td><code>1</code></td>
                 <td>Stock; fictional practice value (units)</td>
-                <td>Required, integer &ge; 0 (0 = Out of stock)</td>
+                <td>Required, integer &ge; 0 (0 = cannot add; max cart qty = stock)</td>
               </tr>
             </tbody>
           </table>
@@ -91,7 +94,7 @@
       <!-- Dataset Switcher & Local File Upload -->
       <section class="panel dataset-bar" aria-label="Dataset selection">
         <div class="control-group dataset-select-wrap">
-          <label for="dataset-select">Validation / Practice Input Dataset</label>
+          <label for="dataset-select">Input Dataset Source</label>
           <select id="dataset-select" class="control-select">
             <option value="practice-csv">T01: practice-data.csv (Supplied 24 records)</option>
             <option value="mock-json">T01b: mock-input.json (Supplied 24 records JSON)</option>
@@ -184,21 +187,57 @@
       <!-- Validation Diagnostics -->
       <section id="validation-section" aria-label="Input validation status"></section>
 
-      <!-- Product Grid -->
-      <section aria-label="Product catalog">
-        <div class="catalog-meta-bar">
-          <h2>Product Catalog</h2>
-          <span id="result-count-text" class="result-count"></span>
-        </div>
+      <!-- Storefront Split Layout: Catalog Grid + Interactive Shopping Cart -->
+      <div class="storefront-layout">
+        <section class="catalog-column" aria-label="Product catalog">
+          <div class="catalog-meta-bar">
+            <h2>Product Catalog</h2>
+            <span id="result-count-text" class="result-count"></span>
+          </div>
 
-        <div id="catalog-grid" class="catalog-grid"></div>
-        <div id="empty-state" hidden></div>
-      </section>
+          <div id="catalog-grid" class="catalog-grid"></div>
+          <div id="empty-state" hidden></div>
+        </section>
+
+        <aside id="cart-panel" class="panel cart-panel" aria-label="Shopping cart">
+          <div class="cart-header">
+            <div>
+              <h2>Shopping Cart</h2>
+              <p class="cart-subhead" id="cart-item-summary">0 items &bull; 0 units</p>
+            </div>
+            <button type="button" id="clear-cart-btn" class="btn-secondary btn-sm" disabled>
+              Clear Cart
+            </button>
+          </div>
+
+          <div id="cart-alert" class="cart-alert" role="alert" hidden></div>
+
+          <div id="cart-items" class="cart-items"></div>
+
+          <div class="cart-summary">
+            <div class="cart-summary-row">
+              <span>Distinct Lines</span>
+              <strong id="cart-line-count">0</strong>
+            </div>
+            <div class="cart-summary-row">
+              <span>Total Quantity</span>
+              <strong id="cart-total-qty">0</strong>
+            </div>
+            <div class="cart-summary-row cart-subtotal-row">
+              <span>Calculated Subtotal</span>
+              <strong id="cart-subtotal">0 practice units</strong>
+            </div>
+            <p class="cart-sim-note">
+              Simulated cart only. Enforces <code>1 &le; qty &le; stock</code> per product record.
+            </p>
+          </div>
+        </aside>
+      </div>
     </main>
 
     <footer class="site-footer">
       <div class="container">
-        SWYNEX Frontend Developer Internship &bull; Task 01: Build Responsive Catalog &bull;
+        SWYNEX Frontend Developer Internship &bull; Task 02: Implement Cart Interactions &bull;
         Synthetic Practice Dataset Only
       </div>
     </footer>

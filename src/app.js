@@ -3,6 +3,15 @@ import {
   filterAndSortRecords,
   computeSummary,
 } from './catalog.js';
+import {
+  createCartState,
+  getCartItem,
+  addToCart,
+  updateCartQuantity,
+  removeFromCart,
+  clearCart,
+  calculateCartTotals,
+} from './cart.js';
 
 const PRESET_DATASETS = {
   'practice-csv': {
@@ -75,6 +84,8 @@ const state = {
     stockFilter: 'all',
     sortBy: 'input-order',
   },
+  cart: createCartState(),
+  cartError: null,
   fetchBlockedReason: '',
 };
 
@@ -87,6 +98,8 @@ const els = {
   sortSelect: document.getElementById('sort-select'),
   resetFiltersBtn: document.getElementById('reset-filters-btn'),
   sourcePill: document.getElementById('active-source-pill'),
+  headerCartCount: document.getElementById('header-cart-count'),
+  headerCartSubtotal: document.getElementById('header-cart-subtotal'),
   kpiValid: document.getElementById('kpi-valid'),
   kpiStock: document.getElementById('kpi-stock'),
   kpiCategories: document.getElementById('kpi-categories'),
@@ -97,6 +110,13 @@ const els = {
   resultCountText: document.getElementById('result-count-text'),
   dictionaryToggle: document.getElementById('dictionary-toggle'),
   dictionaryPanel: document.getElementById('dictionary-panel'),
+  cartItemSummary: document.getElementById('cart-item-summary'),
+  clearCartBtn: document.getElementById('clear-cart-btn'),
+  cartAlert: document.getElementById('cart-alert'),
+  cartItems: document.getElementById('cart-items'),
+  cartLineCount: document.getElementById('cart-line-count'),
+  cartTotalQty: document.getElementById('cart-total-qty'),
+  cartSubtotal: document.getElementById('cart-subtotal'),
 };
 
 function escapeHtml(text) {
@@ -197,7 +217,7 @@ function renderValidationPanel(parsed) {
         <strong>${title}</strong>
         <span class="diag-code">${records.length} VALID / ${errors.length} FLAGGED</span>
       </div>
-      <p>Invalid or missing values are <strong>never silently replaced</strong>. Flagged rows are excluded from product cards and listed below for inspection.</p>
+      <p>Invalid or missing values are <strong>never silently replaced</strong>. Flagged rows are excluded from product cards and cart actions.</p>
       <div class="diag-table-wrap">
         <table class="diag-table">
           <thead>
@@ -253,6 +273,20 @@ function renderCatalogCards(visibleRecords) {
     .map((item) => {
       const meta = CATEGORY_META[item.category] ?? DEFAULT_META;
       const stockInfo = getStockBadge(item.stock);
+      const inCart = getCartItem(state.cart, item.recordIndex);
+      const inCartQty = inCart ? inCart.quantity : 0;
+
+      let buttonLabel = 'Add to Cart';
+      let buttonDisabled = false;
+      if (item.stock === 0) {
+        buttonLabel = 'Out of Stock';
+        buttonDisabled = true;
+      } else if (inCartQty >= item.stock) {
+        buttonLabel = `Max Stock in Cart (${inCartQty}/${item.stock})`;
+        buttonDisabled = true;
+      } else if (inCartQty > 0) {
+        buttonLabel = `Add +1 (${inCartQty} in cart)`;
+      }
 
       return `
         <article class="product-card" data-row="${item.rowNumber}" data-record="${item.recordIndex}" data-product-id="${escapeHtml(item.product_id)}">
@@ -277,11 +311,114 @@ function renderCatalogCards(visibleRecords) {
             </div>
             <div class="card-footer">
               <span class="stock-badge ${stockInfo.className}">${escapeHtml(stockInfo.label)}</span>
+              <button
+                type="button"
+                class="btn-primary btn-add-cart"
+                data-record-index="${item.recordIndex}"
+                ${buttonDisabled ? 'disabled' : ''}
+              >
+                ${escapeHtml(buttonLabel)}
+              </button>
             </div>
           </div>
         </article>
       `;
     })
+    .join('');
+}
+
+function renderCartPanel() {
+  const totals = calculateCartTotals(state.cart);
+
+  els.headerCartCount.textContent = String(totals.totalQuantity);
+  els.headerCartSubtotal.textContent = String(totals.subtotal);
+  els.cartItemSummary.textContent = `${totals.lineCount} line${totals.lineCount === 1 ? '' : 's'} \u2022 ${totals.totalQuantity} unit${totals.totalQuantity === 1 ? '' : 's'}`;
+  els.cartLineCount.textContent = String(totals.lineCount);
+  els.cartTotalQty.textContent = String(totals.totalQuantity);
+  els.cartSubtotal.textContent = `${totals.subtotal} practice units`;
+  els.clearCartBtn.disabled = totals.lineCount === 0;
+
+  if (state.cartError) {
+    els.cartAlert.hidden = false;
+    els.cartAlert.innerHTML = `
+      <div class="cart-alert-top">
+        <strong>Constraint: <code>${escapeHtml(state.cartError.code)}</code></strong>
+        <button type="button" class="cart-alert-dismiss" id="dismiss-cart-alert" aria-label="Dismiss cart alert">&times;</button>
+      </div>
+      <span>${escapeHtml(state.cartError.message)}</span>
+    `;
+  } else {
+    els.cartAlert.hidden = true;
+    els.cartAlert.innerHTML = '';
+  }
+
+  if (totals.lines.length === 0) {
+    els.cartItems.innerHTML = `
+      <div class="cart-empty">
+        Your cart is empty. Add an in-stock item from the catalog to calculate subtotals.
+      </div>
+    `;
+    return;
+  }
+
+  els.cartItems.innerHTML = totals.lines
+    .map(
+      (line) => `
+      <div class="cart-item" data-cart-record="${line.recordIndex}">
+        <div class="cart-item-top">
+          <div>
+            <h3 class="cart-item-title">${escapeHtml(line.name)}</h3>
+            <div class="cart-item-meta">
+              ${escapeHtml(line.product_id)} &bull; Record #${line.recordIndex} &bull; ${escapeHtml(line.price)} units ea &bull; Max ${line.stock}
+            </div>
+          </div>
+          <button
+            type="button"
+            class="btn-remove"
+            data-action="remove"
+            data-record-index="${line.recordIndex}"
+          >
+            Remove
+          </button>
+        </div>
+
+        <div class="cart-item-controls">
+          <div class="qty-stepper">
+            <button
+              type="button"
+              class="qty-btn"
+              data-action="dec"
+              data-record-index="${line.recordIndex}"
+              aria-label="Decrease quantity for ${escapeHtml(line.product_id)} Record ${line.recordIndex}"
+            >
+              &minus;
+            </button>
+            <input
+              type="number"
+              class="qty-input"
+              value="${line.quantity}"
+              min="0"
+              max="${line.stock}"
+              step="1"
+              data-record-index="${line.recordIndex}"
+              aria-label="Quantity for ${escapeHtml(line.product_id)} Record ${line.recordIndex}"
+            />
+            <button
+              type="button"
+              class="qty-btn"
+              data-action="inc"
+              data-record-index="${line.recordIndex}"
+              aria-label="Increase quantity for ${escapeHtml(line.product_id)} Record ${line.recordIndex}"
+              ${line.quantity >= line.stock ? 'disabled' : ''}
+            >
+              +
+            </button>
+          </div>
+          <span class="cart-line-total">Line: ${escapeHtml(line.lineTotal)}</span>
+        </div>
+      </div>
+    `,
+    )
     .join('');
 }
 
@@ -300,6 +437,13 @@ function render() {
 
   renderValidationPanel(parsedResult);
   renderCatalogCards(visibleRecords);
+  renderCartPanel();
+}
+
+function handleCartResult(result) {
+  state.cart = result.state;
+  state.cartError = result.ok ? null : result.error;
+  render();
 }
 
 function applyParsedResult(rawText, format, label, tag) {
@@ -307,6 +451,8 @@ function applyParsedResult(rawText, format, label, tag) {
   state.activeSourceLabel = label;
   state.activeSourceTag = tag;
   state.parsedResult = parseCatalogInput(rawText, format);
+  state.cart = createCartState();
+  state.cartError = null;
 
   const summary = computeSummary(state.parsedResult.records, state.parsedResult.errors);
   populateCategoryOptions(summary.categories);
@@ -338,6 +484,8 @@ async function loadPresetDataset(presetKey) {
       totalInputRows: 0,
       duplicateProductIds: [],
     };
+    state.cart = createCartState();
+    state.cartError = null;
     const isFileProtocol = window.location.protocol === 'file:';
     state.fetchBlockedReason = isFileProtocol
       ? 'You opened index.html directly over file://, where browser security blocks fetch() of local CSV/JSON files. Click "Load Local File" above to select inputs/practice-data.csv (or any fixture), or run a local server such as: python -m http.server 8080'
@@ -408,6 +556,51 @@ function bindEvents() {
     const isHidden = els.dictionaryPanel.hidden;
     els.dictionaryPanel.hidden = !isHidden;
     els.dictionaryToggle.setAttribute('aria-expanded', String(isHidden));
+  });
+
+  els.catalogGrid.addEventListener('click', (e) => {
+    const btn = e.target.closest('.btn-add-cart');
+    if (!btn) return;
+    const recordIndex = Number(btn.dataset.recordIndex);
+    const product = state.parsedResult.records.find((r) => r.recordIndex === recordIndex);
+    handleCartResult(addToCart(state.cart, product, 1));
+  });
+
+  els.clearCartBtn.addEventListener('click', () => {
+    handleCartResult(clearCart());
+  });
+
+  els.cartAlert.addEventListener('click', (e) => {
+    if (e.target.closest('#dismiss-cart-alert')) {
+      state.cartError = null;
+      renderCartPanel();
+    }
+  });
+
+  els.cartItems.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-action]');
+    if (!btn) return;
+    const action = btn.dataset.action;
+    const recordIndex = Number(btn.dataset.recordIndex);
+    const existing = getCartItem(state.cart, recordIndex);
+    if (!existing) return;
+
+    if (action === 'remove') {
+      handleCartResult(removeFromCart(state.cart, recordIndex));
+    } else if (action === 'inc') {
+      handleCartResult(updateCartQuantity(state.cart, recordIndex, existing.quantity + 1));
+    } else if (action === 'dec') {
+      handleCartResult(updateCartQuantity(state.cart, recordIndex, existing.quantity - 1));
+    }
+  });
+
+  els.cartItems.addEventListener('change', (e) => {
+    const input = e.target.closest('.qty-input');
+    if (!input) return;
+    const recordIndex = Number(input.dataset.recordIndex);
+    const rawVal = input.value.trim();
+    const parsedQty = rawVal === '' ? NaN : Number(rawVal);
+    handleCartResult(updateCartQuantity(state.cart, recordIndex, parsedQty));
   });
 }
 
