@@ -1,0 +1,37 @@
+[
+  {
+    "product_id": "SYNTH-ERR-001",
+    "name": "Sample Valid",
+    "category": "Office",
+    "price": 120,
+    "stock": 5
+  },
+  {
+    "product_id": "SYNTH-ERR-002",
+    "name": "",
+    "category": "Electronics",
+    "price": 299,
+    "stock": 4
+  },
+  {
+    "product_id": "SYNTH-ERR-003",
+    "name": "Sample Negative Price",
+    "category": "Accessories",
+    "price": -45,
+    "stock": 10
+  },
+  {
+    "product_id": "SYNTH-ERR-004",
+    "name": "Sample Decimal Stock",
+    "category": "Home",
+    "price": 199,
+    "stock": 3.5
+  },
+  {
+    "product_id": "SYNTH-ERR-005",
+    "name": "Sample Non-Numeric Price",
+    "category": "Office",
+    "price": "abc",
+    "stock": 2
+  }
+]

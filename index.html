@@ -3,12 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>SWYNEX Retail Storefront (Simulated) — Catalog &amp; Cart</title>
+    <title>SWYNEX Retail Storefront (Simulated) — Mock Product API</title>
     <link rel="stylesheet" href="./src/styles.css" />
   </head>
   <body>
     <div class="announcement-bar">
-      Simulated Retail Storefront &bull; Synthetic Practice Data Only (No Real Customer or Payment Data)
+      Simulated Retail Storefront &bull; Mock Product API (Synthetic Practice Data Only)
     </div>
 
     <header class="site-header">
@@ -16,11 +16,14 @@
         <div class="brand-block">
           <h1>SWYNEX Simulated Storefront</h1>
           <p class="brand-subtitle">
-            Responsive Product Catalog &amp; Interactive Cart rendered from supplied practice records
+            API-Integrated Product Catalog &amp; Shopping Cart (JSON Mock Fetch)
           </p>
         </div>
         <div class="header-actions">
-          <span id="active-source-pill" class="source-pill">Loading dataset...</span>
+          <span id="api-status-badge" class="api-status-badge api-loading" aria-live="polite">
+            API: LOADING...
+          </span>
+          <span id="active-source-pill" class="source-pill">GET /api/products</span>
           <a href="#cart-panel" id="header-cart-link" class="cart-pill-link">
             Cart: <span id="header-cart-count">0</span> (<span id="header-cart-subtotal">0</span> units)
           </a>
@@ -40,10 +43,11 @@
     <main class="container main-content">
       <!-- Data Dictionary Reference (matches inputs/data-dictionary.csv) -->
       <section id="dictionary-panel" class="panel dictionary-panel" hidden>
-        <h2>Documented Input Schema &amp; Cart Constraints</h2>
+        <h2>Documented Input Schema &amp; API Constraints</h2>
         <p>
-          Preserves exact field names from <code>inputs/data-dictionary.csv</code>. Missing or invalid
-          values are flagged below and never silently replaced.
+          Preserves exact field names from <code>inputs/data-dictionary.csv</code>. Mock API JSON
+          responses (<code>inputs/mock-input.json</code>) pass strict schema validation without silent
+          value replacement.
         </p>
         <div class="dict-table-wrap">
           <table class="dict-table">
@@ -52,7 +56,7 @@
                 <th>Field</th>
                 <th>Example</th>
                 <th>Meaning / Unit</th>
-                <th>Catalog &amp; Cart Constraint</th>
+                <th>Catalog, Cart &amp; API Constraint</th>
               </tr>
             </thead>
             <tbody>
@@ -91,23 +95,43 @@
         </div>
       </section>
 
-      <!-- Dataset Switcher & Local File Upload -->
-      <section class="panel dataset-bar" aria-label="Dataset selection">
+      <!-- Mock Product API Endpoint & Latency Controls -->
+      <section class="panel dataset-bar" aria-label="Mock Product API Controls">
         <div class="control-group dataset-select-wrap">
-          <label for="dataset-select">Input Dataset Source</label>
+          <label for="dataset-select">Mock Product API Endpoint / Input Source</label>
           <select id="dataset-select" class="control-select">
-            <option value="practice-csv">T01: practice-data.csv (Supplied 24 records)</option>
-            <option value="mock-json">T01b: mock-input.json (Supplied 24 records JSON)</option>
-            <option value="empty-csv">T02: synthetic-empty.csv (Missing/empty input)</option>
-            <option value="violation-csv">
-              T03: synthetic-constraint-violation.csv (Constraint violations)
+            <option value="mock-json">T01: GET /api/products (mock-input.json &mdash; 24 records)</option>
+            <option value="empty-json">
+              T02: GET /api/products?empty=true (synthetic-empty.json)
+            </option>
+            <option value="violation-json">
+              T03: GET /api/products?invalid=true (synthetic-constraint-violation.json)
+            </option>
+            <option value="http-error">
+              T03b: GET /api/products?fail=503 (Simulated HTTP 503 error)
+            </option>
+            <option value="malformed-json">
+              T03c: GET /api/products?corrupt=true (Simulated malformed JSON)
+            </option>
+            <option value="practice-csv">
+              Baseline CSV: practice-data.csv (24 records)
             </option>
           </select>
         </div>
 
+        <div class="control-group latency-select-wrap">
+          <label for="latency-select">Simulated Latency</label>
+          <select id="latency-select" class="control-select">
+            <option value="350">350ms (Normal)</option>
+            <option value="1500">1500ms (Slow network)</option>
+            <option value="0">0ms (Instant)</option>
+          </select>
+        </div>
+
         <div class="dataset-actions">
+          <button type="button" id="refetch-api-btn" class="btn-secondary">Refetch API</button>
           <label class="file-label" for="file-upload">
-            Load Local File (.csv / .json)
+            Load Local File (.json / .csv)
             <input
               id="file-upload"
               class="file-input-hidden"
@@ -179,13 +203,13 @@
           <span id="kpi-categories" class="kpi-value">0</span>
         </div>
         <div class="kpi-card">
-          <span class="kpi-label">Validation Issues</span>
+          <span class="kpi-label">Validation / API Issues</span>
           <span id="kpi-errors" class="kpi-value">0</span>
         </div>
       </section>
 
-      <!-- Validation Diagnostics -->
-      <section id="validation-section" aria-label="Input validation status"></section>
+      <!-- API & Validation Diagnostics -->
+      <section id="validation-section" aria-label="API and validation status"></section>
 
       <!-- Storefront Split Layout: Catalog Grid + Interactive Shopping Cart -->
       <div class="storefront-layout">
@@ -203,7 +227,7 @@
           <div class="cart-header">
             <div>
               <h2>Shopping Cart</h2>
-              <p class="cart-subhead" id="cart-item-summary">0 items &bull; 0 units</p>
+              <p class="cart-subhead" id="cart-item-summary">0 lines &bull; 0 units</p>
             </div>
             <button type="button" id="clear-cart-btn" class="btn-secondary btn-sm" disabled>
               Clear Cart
@@ -237,7 +261,7 @@
 
     <footer class="site-footer">
       <div class="container">
-        SWYNEX Frontend Developer Internship &bull; Task 02: Implement Cart Interactions &bull;
+        SWYNEX Frontend Developer Internship &bull; Task 03: Integrate Mock Product API &bull;
         Synthetic Practice Dataset Only
       </div>
     </footer>

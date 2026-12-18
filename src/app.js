@@ -12,37 +12,7 @@ import {
   clearCart,
   calculateCartTotals,
 } from './cart.js';
-
-const PRESET_DATASETS = {
-  'practice-csv': {
-    label: 'T01: practice-data.csv (Supplied 24 records)',
-    shortLabel: 'T01: practice-data.csv',
-    path: './inputs/practice-data.csv',
-    format: 'csv',
-    tag: 'Supplied Input',
-  },
-  'mock-json': {
-    label: 'T01b: mock-input.json (Supplied 24 records JSON)',
-    shortLabel: 'T01b: mock-input.json',
-    path: './inputs/mock-input.json',
-    format: 'json',
-    tag: 'Supplied Input',
-  },
-  'empty-csv': {
-    label: 'T02: synthetic-empty.csv (Missing/empty input)',
-    shortLabel: 'T02: synthetic-empty.csv',
-    path: './inputs/synthetic-empty.csv',
-    format: 'csv',
-    tag: 'Synthetic Fixture',
-  },
-  'violation-csv': {
-    label: 'T03: synthetic-constraint-violation.csv (Constraint violations)',
-    shortLabel: 'T03: synthetic-constraint-violation.csv',
-    path: './inputs/synthetic-constraint-violation.csv',
-    format: 'csv',
-    tag: 'Synthetic Fixture',
-  },
-};
+import { API_ENDPOINTS, fetchMockProducts } from './api.js';
 
 const CATEGORY_META = {
   Office: {
@@ -68,9 +38,19 @@ const DEFAULT_META = {
   icon: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>`,
 };
 
+let activeAbortController = null;
+
 const state = {
-  activeSourceLabel: '',
-  activeSourceTag: '',
+  activeEndpointKey: 'mock-json',
+  activeSourceLabel: 'GET /api/products',
+  activeSourceTag: 'Mock API JSON',
+  requestState: 'loading', // 'loading' | 'ready' | 'empty' | 'error'
+  apiMeta: {
+    status: 0,
+    statusText: '',
+    latencyMs: 0,
+    error: null,
+  },
   parsedResult: {
     status: 'empty',
     records: [],
@@ -86,17 +66,19 @@ const state = {
   },
   cart: createCartState(),
   cartError: null,
-  fetchBlockedReason: '',
 };
 
 const els = {
   datasetSelect: document.getElementById('dataset-select'),
+  latencySelect: document.getElementById('latency-select'),
+  refetchApiBtn: document.getElementById('refetch-api-btn'),
   fileUpload: document.getElementById('file-upload'),
   searchInput: document.getElementById('search-input'),
   categoryFilter: document.getElementById('category-filter'),
   stockFilter: document.getElementById('stock-filter'),
   sortSelect: document.getElementById('sort-select'),
   resetFiltersBtn: document.getElementById('reset-filters-btn'),
+  apiStatusBadge: document.getElementById('api-status-badge'),
   sourcePill: document.getElementById('active-source-pill'),
   headerCartCount: document.getElementById('header-cart-count'),
   headerCartSubtotal: document.getElementById('header-cart-subtotal'),
@@ -155,21 +137,65 @@ function populateCategoryOptions(categories) {
   }
 }
 
-function renderValidationPanel(parsed) {
-  const { status, errors, totalInputRows, records, duplicateProductIds } = parsed;
+function renderApiStatusBadge() {
+  const badge = els.apiStatusBadge;
+  badge.className = 'api-status-badge';
 
-  if (state.fetchBlockedReason) {
+  if (state.requestState === 'loading') {
+    badge.classList.add('api-loading');
+    badge.textContent = 'API: LOADING...';
+    return;
+  }
+
+  if (state.requestState === 'error') {
+    badge.classList.add('api-error');
+    const code = state.apiMeta.status ? `HTTP ${state.apiMeta.status}` : state.apiMeta.error?.code ?? 'ERROR';
+    badge.textContent = `API: ERROR (${code})`;
+    return;
+  }
+
+  if (state.requestState === 'empty') {
+    badge.classList.add('api-empty');
+    badge.textContent = `API: ${state.apiMeta.status || 200} EMPTY (${state.apiMeta.latencyMs}ms)`;
+    return;
+  }
+
+  badge.classList.add('api-ok');
+  badge.textContent = `API: ${state.apiMeta.status || 200} OK (${state.apiMeta.latencyMs}ms)`;
+}
+
+function renderValidationPanel() {
+  if (state.requestState === 'loading') {
     els.validationSection.innerHTML = `
-      <div class="diag-banner diag-error" role="alert">
+      <div class="diag-banner diag-loading" role="status">
         <div class="diag-header">
-          <strong>Unable to auto-fetch local file over <code>file://</code></strong>
-          <span class="diag-code">BROWSER_CORS_BLOCK</span>
+          <div class="diag-title-row">
+            <span class="loading-spinner" aria-hidden="true"></span>
+            <strong>Fetching product catalog from <code>${escapeHtml(state.activeSourceLabel)}</code>...</strong>
+          </div>
+          <span class="diag-code">LOADING</span>
         </div>
-        <p>${escapeHtml(state.fetchBlockedReason)}</p>
+        <p>Waiting for mock API JSON payload before validating records and rendering product cards.</p>
       </div>
     `;
     return;
   }
+
+  if (state.requestState === 'error') {
+    const err = state.apiMeta.error ?? { code: 'API_ERROR', message: 'Request failed.' };
+    els.validationSection.innerHTML = `
+      <div class="diag-banner diag-error" role="alert">
+        <div class="diag-header">
+          <strong>Mock Product API Request Failed</strong>
+          <span class="diag-code">${escapeHtml(err.code)}</span>
+        </div>
+        <p>${escapeHtml(err.message)}</p>
+      </div>
+    `;
+    return;
+  }
+
+  const { status, errors, totalInputRows, records, duplicateProductIds } = state.parsedResult;
 
   if (status === 'ok') {
     const dupNote =
@@ -182,7 +208,7 @@ function renderValidationPanel(parsed) {
     els.validationSection.innerHTML = `
       <div class="diag-banner diag-ok" role="status">
         <div class="diag-header">
-          <strong>Validation Passed: ${records.length} of ${totalInputRows} records valid</strong>
+          <strong>API Payload Validated: ${records.length} of ${totalInputRows} records valid</strong>
           <span class="diag-code">0 VIOLATIONS</span>
         </div>
         <p>All required fields (<code>product_id</code>, <code>name</code>, <code>category</code>, <code>price</code>, <code>stock</code>) satisfy documented constraints.${dupNote}</p>
@@ -194,7 +220,7 @@ function renderValidationPanel(parsed) {
   const bannerClass = status === 'empty' ? 'diag-warn' : 'diag-error';
   const title =
     status === 'empty'
-      ? 'Empty or Missing Input Detected'
+      ? 'Empty API Response / Missing Records'
       : `Constraint / Schema Violations Detected (${errors.length} issue${errors.length === 1 ? '' : 's'})`;
 
   const rowsHtml = errors
@@ -236,7 +262,52 @@ function renderValidationPanel(parsed) {
   `;
 }
 
+function renderLoadingSkeletons() {
+  els.emptyState.hidden = true;
+  els.catalogGrid.setAttribute('aria-busy', 'true');
+  els.catalogGrid.innerHTML = Array.from({ length: 6 })
+    .map(
+      () => `
+      <div class="skeleton-card" aria-hidden="true">
+        <div class="skeleton-block skeleton-media"></div>
+        <div class="skeleton-body">
+          <div class="skeleton-block skeleton-line-sm"></div>
+          <div class="skeleton-block skeleton-line-md"></div>
+          <div class="skeleton-block skeleton-line-lg"></div>
+          <div class="skeleton-block skeleton-btn"></div>
+        </div>
+      </div>
+    `,
+    )
+    .join('');
+}
+
 function renderCatalogCards(visibleRecords) {
+  if (state.requestState === 'loading') {
+    renderLoadingSkeletons();
+    return;
+  }
+
+  els.catalogGrid.removeAttribute('aria-busy');
+
+  if (state.requestState === 'error') {
+    const err = state.apiMeta.error ?? { code: 'API_ERROR', message: 'Failed to load catalog.' };
+    els.catalogGrid.innerHTML = '';
+    els.emptyState.hidden = false;
+    els.emptyState.innerHTML = `
+      <div class="empty-card error-card">
+        <h3>Unable to Load Mock Product API (${escapeHtml(err.code)})</h3>
+        <p>${escapeHtml(err.message)}</p>
+        <button type="button" class="btn-primary btn-inline" id="retry-api-btn">Retry API Fetch</button>
+      </div>
+    `;
+    const retryBtn = document.getElementById('retry-api-btn');
+    if (retryBtn) {
+      retryBtn.addEventListener('click', () => loadApiEndpoint(state.activeEndpointKey));
+    }
+    return;
+  }
+
   if (visibleRecords.length === 0) {
     els.catalogGrid.innerHTML = '';
     els.emptyState.hidden = false;
@@ -245,12 +316,9 @@ function renderCatalogCards(visibleRecords) {
     els.emptyState.innerHTML = isSourceEmpty
       ? `
         <div class="empty-card">
-          <h3>No Valid Product Records to Display</h3>
-          <p>${
-            state.fetchBlockedReason
-              ? 'Use the <strong>Load Local File</strong> button above to open <code>inputs/practice-data.csv</code>, or start a local HTTP server.'
-              : 'The selected input source contains 0 valid records. Review the validation diagnostics above or switch back to <code>T01: practice-data.csv</code>.'
-          }</p>
+          <h3>No Valid Product Records Returned</h3>
+          <p>The API endpoint returned 0 valid product records. Switch back to <code>GET /api/products</code> or upload a local JSON/CSV file.</p>
+          <button type="button" class="btn-secondary" id="load-default-api-btn">Load Default Mock API</button>
         </div>
       `
       : `
@@ -264,6 +332,10 @@ function renderCatalogCards(visibleRecords) {
     const inlineReset = document.getElementById('inline-reset-btn');
     if (inlineReset) {
       inlineReset.addEventListener('click', resetFilters);
+    }
+    const loadDefaultBtn = document.getElementById('load-default-api-btn');
+    if (loadDefaultBtn) {
+      loadDefaultBtn.addEventListener('click', () => loadApiEndpoint('mock-json'));
     }
     return;
   }
@@ -425,17 +497,29 @@ function renderCartPanel() {
 function render() {
   const { parsedResult, filters } = state;
   const summary = computeSummary(parsedResult.records, parsedResult.errors);
-  const visibleRecords = filterAndSortRecords(parsedResult.records, filters);
+  const visibleRecords =
+    state.requestState === 'ready' ? filterAndSortRecords(parsedResult.records, filters) : [];
 
   els.sourcePill.textContent = `${state.activeSourceLabel} (${state.activeSourceTag})`;
-  els.kpiValid.textContent = String(summary.validCount);
-  els.kpiStock.textContent = String(summary.totalStock);
-  els.kpiCategories.textContent = String(summary.categoryCount);
-  els.kpiErrors.textContent = String(summary.errorCount);
+  renderApiStatusBadge();
 
-  els.resultCountText.textContent = `Showing ${visibleRecords.length} of ${parsedResult.records.length} valid record${parsedResult.records.length === 1 ? '' : 's'}`;
+  els.kpiValid.textContent = state.requestState === 'loading' ? '...' : String(summary.validCount);
+  els.kpiStock.textContent = state.requestState === 'loading' ? '...' : String(summary.totalStock);
+  els.kpiCategories.textContent =
+    state.requestState === 'loading' ? '...' : String(summary.categoryCount);
+  const issueCount =
+    state.requestState === 'error' ? Math.max(1, summary.errorCount) : summary.errorCount;
+  els.kpiErrors.textContent = state.requestState === 'loading' ? '...' : String(issueCount);
 
-  renderValidationPanel(parsedResult);
+  if (state.requestState === 'loading') {
+    els.resultCountText.textContent = 'Fetching products...';
+  } else if (state.requestState === 'error') {
+    els.resultCountText.textContent = 'API error — 0 records loaded';
+  } else {
+    els.resultCountText.textContent = `Showing ${visibleRecords.length} of ${parsedResult.records.length} valid record${parsedResult.records.length === 1 ? '' : 's'}`;
+  }
+
+  renderValidationPanel();
   renderCatalogCards(visibleRecords);
   renderCartPanel();
 }
@@ -446,53 +530,107 @@ function handleCartResult(result) {
   render();
 }
 
-function applyParsedResult(rawText, format, label, tag) {
-  state.fetchBlockedReason = '';
+function applyLocalFileResult(rawText, format, label) {
+  if (activeAbortController) {
+    activeAbortController.abort();
+    activeAbortController = null;
+  }
+
+  const parsed = parseCatalogInput(rawText, format);
   state.activeSourceLabel = label;
-  state.activeSourceTag = tag;
-  state.parsedResult = parseCatalogInput(rawText, format);
+  state.activeSourceTag = 'Local File';
+  state.parsedResult = parsed;
   state.cart = createCartState();
   state.cartError = null;
+  state.apiMeta = {
+    status: 200,
+    statusText: 'Local File',
+    latencyMs: 0,
+    error: parsed.status === 'error' && parsed.records.length === 0 ? parsed.errors[0] : null,
+  };
 
-  const summary = computeSummary(state.parsedResult.records, state.parsedResult.errors);
+  if (parsed.status === 'empty') {
+    state.requestState = 'empty';
+  } else if (parsed.status === 'error' && parsed.records.length === 0) {
+    state.requestState = 'error';
+  } else {
+    state.requestState = 'ready';
+  }
+
+  const summary = computeSummary(parsed.records, parsed.errors);
   populateCategoryOptions(summary.categories);
   render();
 }
 
-async function loadPresetDataset(presetKey) {
-  const preset = PRESET_DATASETS[presetKey];
-  if (!preset) return;
+async function loadApiEndpoint(endpointKey) {
+  const endpoint = API_ENDPOINTS[endpointKey];
+  if (!endpoint) return;
 
-  if (els.datasetSelect.value !== presetKey) {
-    els.datasetSelect.value = presetKey;
+  if (els.datasetSelect.value !== endpointKey) {
+    els.datasetSelect.value = endpointKey;
   }
 
-  try {
-    const response = await fetch(preset.path, { cache: 'no-store' });
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status} (${response.statusText})`);
-    }
-    const text = await response.text();
-    applyParsedResult(text, preset.format, preset.shortLabel ?? preset.label, preset.tag);
-  } catch (err) {
-    state.activeSourceLabel = preset.shortLabel ?? preset.label;
-    state.activeSourceTag = preset.tag;
-    state.parsedResult = {
-      status: 'empty',
+  if (activeAbortController) {
+    activeAbortController.abort();
+  }
+  activeAbortController = new AbortController();
+  const currentController = activeAbortController;
+
+  state.activeEndpointKey = endpointKey;
+  state.activeSourceLabel = endpoint.shortLabel;
+  state.activeSourceTag = endpoint.tag;
+  state.requestState = 'loading';
+  state.apiMeta = { status: 0, statusText: 'Loading', latencyMs: 0, error: null };
+  state.parsedResult = {
+    status: 'empty',
+    records: [],
+    errors: [],
+    totalInputRows: 0,
+    duplicateProductIds: [],
+  };
+  state.cart = createCartState();
+  state.cartError = null;
+  populateCategoryOptions([]);
+  render();
+
+  const delayMs = Number(els.latencySelect.value) || 0;
+  const response = await fetchMockProducts({
+    endpointKey,
+    delayMs,
+    signal: currentController.signal,
+    isFileProtocol: window.location.protocol === 'file:',
+  });
+
+  if (response.aborted || currentController !== activeAbortController) {
+    return;
+  }
+
+  state.apiMeta = {
+    status: response.status,
+    statusText: response.statusText,
+    latencyMs: response.latencyMs,
+    error: response.error,
+  };
+
+  if (!response.ok) {
+    state.requestState = 'error';
+    state.parsedResult = response.parsed ?? {
+      status: 'error',
       records: [],
       errors: [],
       totalInputRows: 0,
       duplicateProductIds: [],
     };
-    state.cart = createCartState();
-    state.cartError = null;
-    const isFileProtocol = window.location.protocol === 'file:';
-    state.fetchBlockedReason = isFileProtocol
-      ? 'You opened index.html directly over file://, where browser security blocks fetch() of local CSV/JSON files. Click "Load Local File" above to select inputs/practice-data.csv (or any fixture), or run a local server such as: python -m http.server 8080'
-      : `Failed to fetch ${preset.path}: ${err.message}`;
     populateCategoryOptions([]);
     render();
+    return;
   }
+
+  state.parsedResult = response.parsed;
+  state.requestState = response.parsed.status === 'empty' ? 'empty' : 'ready';
+  const summary = computeSummary(response.parsed.records, response.parsed.errors);
+  populateCategoryOptions(summary.categories);
+  render();
 }
 
 function resetFilters() {
@@ -511,7 +649,11 @@ function resetFilters() {
 
 function bindEvents() {
   els.datasetSelect.addEventListener('change', (e) => {
-    loadPresetDataset(e.target.value);
+    loadApiEndpoint(e.target.value);
+  });
+
+  els.refetchApiBtn.addEventListener('click', () => {
+    loadApiEndpoint(els.datasetSelect.value);
   });
 
   els.fileUpload.addEventListener('change', (e) => {
@@ -521,10 +663,16 @@ function bindEvents() {
     const format = file.name.toLowerCase().endsWith('.json') ? 'json' : 'csv';
     const reader = new FileReader();
     reader.onload = () => {
-      applyParsedResult(String(reader.result ?? ''), format, file.name, 'Local File');
+      applyLocalFileResult(String(reader.result ?? ''), format, file.name);
     };
     reader.onerror = () => {
-      state.fetchBlockedReason = `Could not read local file "${file.name}".`;
+      state.requestState = 'error';
+      state.apiMeta = {
+        status: 0,
+        statusText: 'Read Error',
+        latencyMs: 0,
+        error: { code: 'FILE_READ_ERROR', message: `Could not read local file "${file.name}".` },
+      };
       render();
     };
     reader.readAsText(file);
@@ -605,5 +753,10 @@ function bindEvents() {
 }
 
 bindEvents();
-const initialDataset = new URLSearchParams(window.location.search).get('dataset');
-loadPresetDataset(PRESET_DATASETS[initialDataset] ? initialDataset : 'practice-csv');
+const params = new URLSearchParams(window.location.search);
+const requestedDelay = params.get('delay');
+if (requestedDelay !== null && ['0', '350', '1500'].includes(requestedDelay)) {
+  els.latencySelect.value = requestedDelay;
+}
+const initialEndpoint = params.get('dataset');
+loadApiEndpoint(API_ENDPOINTS[initialEndpoint] ? initialEndpoint : 'mock-json');

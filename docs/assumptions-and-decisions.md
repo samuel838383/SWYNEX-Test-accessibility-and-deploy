@@ -1,12 +1,12 @@
-# Assumptions, Constraints & Decisions (Task 01 + Task 02)
+# Assumptions, Constraints & Decisions (Task 01 + Task 02 + Task 03)
 
-**Project:** Retail Storefront (Simulated) — Catalog & Cart Interactions  
+**Project:** Retail Storefront (Simulated) — Catalog, Cart & Mock Product API  
 **Data Classification:** Synthetic / Fictional Practice Data Only  
 **Supplied Inputs:** `inputs/practice-data.csv`, `inputs/mock-input.json`, `inputs/data-dictionary.csv`, `inputs/validation-template.csv`
 
 ---
 
-## 1. Input Schema & Catalog Assumptions (from Task 01 Baseline)
+## 1. Input Schema & Catalog Assumptions (Preserved)
 
 | Field | Type / Format | Meaning / Unit | Validation Constraint |
 | --- | --- | --- | --- |
@@ -17,30 +17,38 @@
 | `stock` | Non-negative integer | Available inventory units | Required, integer `>= 0` |
 
 ### Key Input Findings Preserved
-1. **Repeating `product_id` values in `practice-data.csv`:** `PRODUCT-001` through `PRODUCT-008` each appear 3 times with different `name`, `category`, `price`, and `stock`. Every record is keyed internally by its 1-based input `recordIndex` (`Record #1`–`#24`) rather than deduplicating by `product_id`.
-2. **Zero stock is valid in catalog:** `PRODUCT-005` (`Record #5`, `Office`, `price: 151`, `stock: 0`) renders in the catalog as `"Out of stock (0 units)"` and cannot be added to the cart.
-3. **No silent replacement of missing/invalid values:** Invalid rows are excluded from both the catalog grid and cart operations and surfaced in the Validation Diagnostics table.
+1. **Repeating `product_id` values:** `PRODUCT-001` through `PRODUCT-008` each appear 3 times across different categories and prices in both `practice-data.csv` and `mock-input.json`. Records are keyed internally by 1-based `recordIndex` (`Record #1`–`#24`) in both the catalog grid and shopping cart.
+2. **Zero stock is valid in catalog:** `PRODUCT-005` (`Record #5`, `Office`, `price: 151`, `stock: 0`) renders as `"Out of stock (0 units)"` and cannot be added to the cart.
+3. **No silent replacement of missing/invalid values:** Invalid rows are excluded from catalog cards and cart operations and surfaced in the Validation Diagnostics table.
 
 ---
 
-## 2. Task 02 Cart Interaction Decisions & Constraints
+## 2. Task 02 Cart Decisions & Constraints (Preserved)
 
-1. **Cart Item Keying:** Cart line items are keyed by `recordIndex` (not `product_id` alone) so adding `PRODUCT-001` (`Office`, `price: 94`, `stock: 1`) and `PRODUCT-001` (`Electronics`, `price: 407`, `stock: 26`) creates two distinct cart entries instead of overwriting one another.
-2. **Add / Remove & Quantity Limits:**
-   - **Out-of-stock guard:** Items with `stock === 0` have their **Add to Cart** action disabled in the UI and are rejected by `addToCart()` with `OUT_OF_STOCK`.
-   - **Upper quantity bound (`1 <= qty <= stock`):** Attempting to add or set a quantity greater than `product.stock` is blocked with `EXCEEDS_STOCK`, leaving the current cart quantity unchanged and displaying an inline cart constraint alert.
-   - **Lower quantity bound & removal:** Setting quantity to `0` or clicking **Remove** removes the line item cleanly. Negative or fractional quantities (`-1`, `1.5`, `NaN`) are rejected with `INVALID_QUANTITY` without modifying cart state.
-   - **Dataset switch behavior:** Switching input datasets (`T01`, `T01b`, `T02`, `T03`, or local file upload) clears the active cart so items from a previous dataset cannot linger with mismatched stock/price values.
-3. **Subtotal Calculation:**
-   - `lineTotal = price * quantity`
-   - `subtotal = sum(lineTotal)` across all cart items, displayed in `practice units` (rounded only for display if fractional prices occur in custom inputs, using exact arithmetic in state).
-4. **Local Persistence Scope:** Cart state stays in memory during the session (no `localStorage` or backend checkout API) so every test run starts predictably from a clean baseline.
+- Cart line items are keyed by `recordIndex` (not `product_id` alone).
+- `stock === 0` items are blocked (`OUT_OF_STOCK`).
+- Quantities are bounded by `1 <= qty <= stock`; exceeding stock returns `EXCEEDS_STOCK` without clamping or silent modification; negative/non-integer quantities return `INVALID_QUANTITY`.
+- Calculated subtotals (`lineTotal = price * quantity`, `subtotal = sum(lineTotal)`) are displayed in `practice units`.
 
 ---
 
-## 3. Limitations
+## 3. Task 03 Mock Product API Integration Decisions
 
-1. **Simulated Storefront Only:** No checkout submission, payment processing, taxes, shipping calculation, or server-side inventory reservation.
-2. **In-Memory Session State:** Reloading the browser page resets the cart to empty.
-3. **Browser `file://` CORS Restriction:** Opening `index.html` directly over `file://` blocks `fetch()` of `inputs/practice-data.csv`; reviewers can either run a local static server (`python -m http.server 8080`) or use the **Load Local File** picker.
-4. **Synthetic Practice Data Only:** Prices have no ISO currency symbol in `data-dictionary.csv`, so totals are labeled in `practice units`.
+1. **Primary Data Source (`inputs/mock-input.json`):**
+   - On page load, the storefront fetches the JSON equivalent `inputs/mock-input.json` via `fetchMockProducts()` (`src/api.js`) instead of synchronously embedding arrays, demonstrating async API loading while preserving CSV fallback support (`inputs/practice-data.csv`) and local file upload.
+2. **Mock Fetch Lifecycle States (`loading`, `ok`, `partial`, `empty`, `error`):**
+   - **`loading`:** Simulated async network latency (`350ms` default, selectable `0ms` or `1500ms`) triggers a live loading banner, animated skeleton cards in the catalog grid, and an `API: LOADING` status pill while the request is in flight.
+   - **`empty`:** Fetching `inputs/synthetic-empty.json` (`[]`) transitions the UI to an explicit empty-response state (`0` cards, `EMPTY_RECORDS` diagnostic notice) without fabricating fallback records.
+   - **`error`:** Simulated HTTP `503 Service Unavailable`, malformed JSON payload, or network/CORS failure renders a clear API error card with HTTP/error code, diagnostic message, and a **Retry Fetch** button—clearing stale catalog cards and cart state.
+   - **`partial` / constraint violation:** Fetching `inputs/synthetic-constraint-violation.json` renders valid records while flagging every invalid row in the Validation Diagnostics table without silent defaults.
+3. **Concurrency / Race-Condition Protection:**
+   - Each new API request creates an `AbortController` and aborts any earlier in-flight request so rapid endpoint switching cannot overwrite newer results with stale responses.
+
+---
+
+## 4. Limitations
+
+1. **Static File / Simulated API Only:** Endpoints are backed by local static JSON/CSV fixtures and simulated HTTP/malformed-response handlers rather than a live backend server or database.
+2. **Browser `file://` CORS Restriction:** Browsers block `fetch()` of local `.json`/`.csv` files over `file://`; reviewers should run `python -m http.server 8080` (or use **Load Local File**) and simulated error/malformed endpoints also work without network files.
+3. **In-Memory Cart & Session State:** Reloading or switching API endpoints resets the cart so stale items from previous payloads cannot persist.
+4. **Synthetic Practice Data Only:** Prices have no real currency symbol in `data-dictionary.csv`, so totals remain labeled in `practice units`.

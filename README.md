@@ -1,31 +1,32 @@
-# SWYNEX Retail Storefront (Simulated) — Task 02: Cart Interactions
+# SWYNEX Retail Storefront (Simulated) — Task 03: Integrate Mock Product API
 
-Simulated retail storefront built on the Task 01 responsive catalog baseline, adding interactive shopping cart controls (add, remove, quantity limits, and calculated subtotals) using the supplied synthetic practice dataset.
+Simulated retail storefront built on the Task 01 responsive catalog and Task 02 shopping cart baseline, integrating an asynchronous mock product API (`src/api.js`) that fetches `inputs/mock-input.json` and handles `loading`, `empty`, `error`, and constraint-violation states.
 
 All product records in this repository are synthetic practice data. There are no real customer accounts, credentials, API keys, or payment integrations.
 
 ## Tools Used
 
-- HTML5, CSS3 (CSS Grid, Flexbox, sticky cart sidebar)
-- Modular ES6+ JavaScript (`src/catalog.js`, `src/cart.js`, `src/app.js`)
-- Node.js (`node:test` and `node:assert/strict`) for automated validation with zero external dependencies
+- HTML5, CSS3 (CSS Grid, Flexbox, animated skeleton placeholders, status badges)
+- Modular ES6+ JavaScript (`src/api.js`, `src/catalog.js`, `src/cart.js`, `src/app.js`)
+- Node.js (`node:test` and `node:assert/strict`) for automated API, cart, and catalog validation with zero external dependencies
 
 ## Original-to-Output Workflow
 
-1. **Supplied Inputs (`inputs/`)**:
-   - `inputs/practice-data.csv` and `inputs/mock-input.json` (24 practice records, 5 fields: `product_id`, `name`, `category`, `price`, `stock`)
-   - `inputs/data-dictionary.csv` (field definitions and units)
+1. **Supplied Inputs & Synthetic JSON Fixtures (`inputs/`)**:
+   - `inputs/mock-input.json` (supplied 24-record JSON equivalent of `practice-data.csv`)
+   - `inputs/practice-data.csv` and `inputs/data-dictionary.csv` (original CSV input and field definitions)
    - `inputs/validation-template.csv` (original test template)
-   - `inputs/synthetic-empty.csv` and `inputs/synthetic-constraint-violation.csv` (synthetic validation fixtures for `T02` and `T03`)
-2. **Catalog Parsing & Validation (`src/catalog.js`)**:
-   - Parses CSV or JSON input and checks required fields, numeric `price >= 0`, and integer `stock >= 0` without silently replacing missing or invalid values.
-3. **Cart State & Limits (`src/cart.js`)**:
-   - Keys cart items by `recordIndex` so repeating `product_id` values (`PRODUCT-001` through `PRODUCT-008`) do not collide.
-   - Blocks `stock === 0` additions (`OUT_OF_STOCK`), caps quantities at `product.stock` (`EXCEEDS_STOCK`), rejects negative or fractional quantities (`INVALID_QUANTITY`), and calculates per-line totals and cart subtotal in `practice units`.
-4. **Storefront & Cart Demo (`index.html`, `src/styles.css`, `src/app.js`)**:
-   - Desktop renders the responsive catalog grid alongside a sticky Shopping Cart sidebar; tablet and mobile stack the cart cleanly above the grid.
-   - Each product card includes an **Add to Cart** button that reflects `Out of Stock` or `Max Stock in Cart (qty/stock)` limits.
-   - Cart rows include `-` / `+` steppers, a numeric quantity input that triggers inline constraint alerts if exceeded, a **Remove** button, **Clear Cart**, and live subtotal calculation.
+   - `inputs/synthetic-empty.json` (`[]`) and `inputs/synthetic-constraint-violation.json` (labeled synthetic JSON fixtures for `T02` and `T03`)
+2. **Mock Product API Client (`src/api.js`)**:
+   - `fetchMockProducts()` performs async `fetch()` against the JSON endpoint with configurable simulated latency (`0ms`, `350ms`, `1500ms`) and `AbortController` request cancellation.
+   - Supports normal `200 OK` JSON payloads, empty `[]` payloads, constraint-violation payloads, simulated `HTTP 503 Service Unavailable`, malformed JSON payloads, and network/CORS error handling.
+3. **Validation & Cart Modules (`src/catalog.js`, `src/cart.js`)**:
+   - Validates every record (`product_id`, `name`, `category`, `price`, `stock`) without silently replacing missing or invalid values.
+   - Preserves repeating `product_id` entries (`PRODUCT-001`–`PRODUCT-008`) by `recordIndex` and enforces `1 <= qty <= stock` cart limits with live subtotal calculation in `practice units`.
+4. **API-Integrated UI (`index.html`, `src/styles.css`, `src/app.js`)**:
+   - **Loading state:** Shows `API: LOADING...` badge, spinner banner, and 6 animated skeleton cards in the grid while waiting on the response.
+   - **Empty state:** Shows `API: 200 EMPTY`, `EMPTY_RECORDS` notice, and a button to reload the default endpoint without fabricating items.
+   - **Error state:** Shows `API: ERROR (HTTP 503)` / parse error card with diagnostic details and a **Retry API Fetch** button.
 
 ## Project Structure
 
@@ -33,6 +34,7 @@ All product records in this repository are synthetic practice data. There are no
 SWYNEX/
 ├── index.html
 ├── src/
+│   ├── api.js
 │   ├── app.js
 │   ├── cart.js
 │   ├── catalog.js
@@ -42,11 +44,13 @@ SWYNEX/
 │   ├── mock-input.json
 │   ├── practice-data.csv
 │   ├── synthetic-constraint-violation.csv
+│   ├── synthetic-constraint-violation.json
 │   ├── synthetic-empty.csv
-│   └── validation-template.csv
+│   └── synthetic-empty.json
 ├── docs/
 │   └── assumptions-and-decisions.md
 ├── tests/
+│   ├── api.test.mjs
 │   ├── cart.test.mjs
 │   └── catalog.test.mjs
 ├── validation/
@@ -54,7 +58,9 @@ SWYNEX/
 │   │   ├── t01-catalog-grid.png
 │   │   ├── t03-constraint-violation.png
 │   │   ├── task02-cart-constraint.png
-│   │   └── task02-cart-demo.png
+│   │   ├── task02-cart-demo.png
+│   │   ├── task03-api-error.png
+│   │   └── task03-api-loaded.png
 │   ├── test-run-log.txt
 │   └── validation-results.csv
 └── README.md
@@ -62,36 +68,36 @@ SWYNEX/
 
 ## How to Run Locally
 
-Start a local static server from the project root so the browser can fetch `inputs/practice-data.csv`:
+Start a local static server from the project root so the browser can fetch `inputs/mock-input.json`:
 
 ```bash
 python -m http.server 8080
 ```
 
-Then open `http://localhost:8080`. You can also switch presets from the **Input Dataset Source** dropdown or upload a `.csv`/`.json` file with **Load Local File** (which also works when opening `index.html` directly over `file://`).
+Then open `http://localhost:8080`. Use the **Mock Product API Endpoint** and **Simulated Latency** dropdowns (or **Refetch API**) to observe loading skeletons, normal JSON load, empty responses, constraint violations, and HTTP 503 / malformed JSON errors. Opening `index.html` over `file://` triggers a browser CORS notice (`BROWSER_CORS_BLOCK`) with a working **Load Local File** fallback.
 
 ### Run Automated Tests
 
 ```bash
-node --test tests/catalog.test.mjs tests/cart.test.mjs
+node --test tests/catalog.test.mjs tests/cart.test.mjs tests/api.test.mjs
 ```
 
 ## Assumptions & Limitations
 
-Full notes are in [`docs/assumptions-and-decisions.md`](docs/assumptions-and-decisions.md):
+Detailed decisions are documented in [`docs/assumptions-and-decisions.md`](docs/assumptions-and-decisions.md):
 
-- **Repeating `product_id`s:** `practice-data.csv` reuses `PRODUCT-001` through `PRODUCT-008` across different categories and prices. Cart lines are keyed by `recordIndex` so different variants with the same `product_id` can coexist in the cart.
-- **Price units:** `data-dictionary.csv` lists `price` as a fictional practice value with no currency code, so totals are labeled in `practice units`.
-- **In-memory simulation:** Cart state resets on page reload or dataset change, and there is no backend persistence, tax/shipping calculation, or checkout submission.
+- **Simulated backend:** Endpoints read local JSON/CSV fixtures and simulated error responses rather than a live database server.
+- **No silent defaults:** Invalid API rows are rejected and shown in the diagnostics table rather than filled with placeholder values.
+- **In-memory session:** Cart state resets on page reload or endpoint switch.
 
 ## Validation Results
 
-All 9 automated tests pass (`node --test tests/catalog.test.mjs tests/cart.test.mjs`), and browser verification confirmed live add, remove, quantity limit enforcement, and subtotal calculation.
+All 14 automated tests pass across the API, cart, and catalog suites (`node --test tests/catalog.test.mjs tests/cart.test.mjs tests/api.test.mjs`), and browser checks verified live loading, empty, constraint-violation, and HTTP 503 error states.
 
 | Test ID | Case | Expected | Observed | Status | Evidence |
 | --- | --- | --- | --- | --- | --- |
-| `T01` | Normal cart workflow | Add/update/remove/clear and accurate subtotal | 388 subtotal (Record #1 + 2x Record #3); remove -> 294; clear -> 0 | PASS | [test-run-log.txt](validation/test-run-log.txt), [task02-cart-demo.png](validation/screenshots/task02-cart-demo.png) |
-| `T02` | Empty / missing input | Empty cart subtotal = 0; null product rejected | 0 lines/subtotal; `MISSING_PRODUCT` returned without mutation | PASS | [test-run-log.txt](validation/test-run-log.txt) |
-| `T03` | Constraint violation | Stock 0, `qty > stock`, and invalid qty blocked | Record #5 disabled; qty=5 on Record #1 showed `EXCEEDS_STOCK` keeping qty=1 | PASS | [test-run-log.txt](validation/test-run-log.txt), [task02-cart-constraint.png](validation/screenshots/task02-cart-constraint.png) |
+| `T01` | Normal mock JSON fetch & loading state | Skeletons while loading, then 24 valid cards | Showed `API: LOADING...` + 6 skeletons, then `API: 200 OK` (24 cards, 0 issues) | PASS | [test-run-log.txt](validation/test-run-log.txt), [task03-api-loaded.png](validation/screenshots/task03-api-loaded.png) |
+| `T02` | Empty JSON API payload (`[]`) | `0` cards, explicit empty-response state | Showed `API: 200 EMPTY`, `EMPTY_RECORDS`, 0 cards | PASS | [test-run-log.txt](validation/test-run-log.txt) |
+| `T03` | Constraint violations & API errors | Flag invalid rows; show retryable error state on 503/parse fail | `violation-json` flagged 4 issues; `http-error` showed `HTTP_503` + `Retry API Fetch` | PASS | [test-run-log.txt](validation/test-run-log.txt), [task03-api-error.png](validation/screenshots/task03-api-error.png) |
 
-Detailed validation table: [`validation/validation-results.csv`](validation/validation-results.csv)
+Full validation log: [`validation/validation-results.csv`](validation/validation-results.csv)

@@ -1,78 +1,115 @@
 ﻿TAP version 13
+# Subtest: SWYNEX Task 03 Mock Product API Validation Suite
+    # Subtest: T01: Normal mock fetch (mock-input.json) returns 200 OK and 24 validated product records
+    ok 1 - T01: Normal mock fetch (mock-input.json) returns 200 OK and 24 validated product records
+      ---
+      duration_ms: 5.2593
+      type: 'test'
+      ...
+    # Subtest: T02: Empty mock API payload (synthetic-empty.json) resolves cleanly with empty status and 0 records
+    ok 2 - T02: Empty mock API payload (synthetic-empty.json) resolves cleanly with empty status and 0 records
+      ---
+      duration_ms: 0.9529
+      type: 'test'
+      ...
+    # Subtest: T03: Constraint violation payload (synthetic-constraint-violation.json) flags invalid rows without silent replacement
+    ok 3 - T03: Constraint violation payload (synthetic-constraint-violation.json) flags invalid rows without silent replacement
+      ---
+      duration_ms: 4.1668
+      type: 'test'
+      ...
+    # Subtest: T04: Simulated HTTP 503 and malformed JSON endpoints return structured errors without fallback data
+    ok 4 - T04: Simulated HTTP 503 and malformed JSON endpoints return structured errors without fallback data
+      ---
+      duration_ms: 0.8759
+      type: 'test'
+      ...
+    # Subtest: T05: Network error and AbortController cancellation are handled cleanly
+    ok 5 - T05: Network error and AbortController cancellation are handled cleanly
+      ---
+      duration_ms: 1.4919
+      type: 'test'
+      ...
+    1..5
+ok 1 - SWYNEX Task 03 Mock Product API Validation Suite
+  ---
+  duration_ms: 15.4869
+  type: 'suite'
+  ...
 # Subtest: SWYNEX Task 02 Cart Interactions Validation Suite
     # Subtest: T01: Normal input supports add, distinct repeating product_ids, quantity update, remove, clear, and exact subtotal
     ok 1 - T01: Normal input supports add, distinct repeating product_ids, quantity update, remove, clear, and exact subtotal
       ---
-      duration_ms: 2.8198
+      duration_ms: 2.6673
       type: 'test'
       ...
     # Subtest: T02: Missing or empty input leaves cart empty and rejects missing product records without mutation
     ok 2 - T02: Missing or empty input leaves cart empty and rejects missing product records without mutation
       ---
-      duration_ms: 1.7987
+      duration_ms: 1.7008
       type: 'test'
       ...
     # Subtest: T03: Constraint violations (out of stock, exceeds stock, negative/decimal qty, invalid product) are blocked without silent defaults
     ok 3 - T03: Constraint violations (out of stock, exceeds stock, negative/decimal qty, invalid product) are blocked without silent defaults
       ---
-      duration_ms: 0.7618
+      duration_ms: 1.3407
       type: 'test'
       ...
     1..3
-ok 1 - SWYNEX Task 02 Cart Interactions Validation Suite
+ok 2 - SWYNEX Task 02 Cart Interactions Validation Suite
   ---
-  duration_ms: 8.0728
+  duration_ms: 8.1842
   type: 'suite'
   ...
 # Subtest: SWYNEX Responsive Catalog Validation Suite
     # Subtest: T01: Normal input (practice-data.csv) parses all 24 records with 0 errors and preserves duplicate product_ids
     ok 1 - T01: Normal input (practice-data.csv) parses all 24 records with 0 errors and preserves duplicate product_ids
       ---
-      duration_ms: 9.8752
+      duration_ms: 7.3302
       type: 'test'
       ...
     # Subtest: T01b: Normal input (mock-input.json) matches practice-data.csv record-for-record
     ok 2 - T01b: Normal input (mock-input.json) matches practice-data.csv record-for-record
       ---
-      duration_ms: 3.3603
+      duration_ms: 2.3682
       type: 'test'
       ...
     # Subtest: T02: Missing or empty input (synthetic-empty.csv & blank string) returns empty status without fabricating records
     ok 3 - T02: Missing or empty input (synthetic-empty.csv & blank string) returns empty status without fabricating records
       ---
-      duration_ms: 0.9261
+      duration_ms: 0.9804
       type: 'test'
       ...
     # Subtest: T03: Constraint violation (synthetic-constraint-violation.csv) flags violations without silently replacing missing or invalid values
     ok 4 - T03: Constraint violation (synthetic-constraint-violation.csv) flags violations without silently replacing missing or invalid values
       ---
-      duration_ms: 1.2437
+      duration_ms: 1.2569
       type: 'test'
       ...
     # Subtest: T04: Schema error when CSV is missing required columns
     ok 5 - T04: Schema error when CSV is missing required columns
       ---
-      duration_ms: 0.4193
+      duration_ms: 0.7641
       type: 'test'
       ...
     # Subtest: T05: Filter and sort preserve deterministic order and handle out-of-stock filtering
     ok 6 - T05: Filter and sort preserve deterministic order and handle out-of-stock filtering
       ---
-      duration_ms: 3.1258
+      duration_ms: 2.9468
       type: 'test'
       ...
     1..6
-ok 2 - SWYNEX Responsive Catalog Validation Suite
+ok 3 - SWYNEX Responsive Catalog Validation Suite
   ---
-  duration_ms: 22.1366
+  duration_ms: 19.1267
   type: 'suite'
   ...
-1..2
-# tests 9
-# suites 2
-# pass 9
+1..3
+# tests 14
+# suites 3
+# pass 14
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 280.2008
+# duration_ms 314.4413
